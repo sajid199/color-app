@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Colour and Learn</title>
+<style>
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{background:#8e6cc9;color:#2d2a55;font:700 20px "Comic Sans MS",sans-serif;text-align:center;height:100vh;height:100dvh;overflow:hidden}
+main{display:grid;grid-template:"tools" auto "sheet" 1fr "pal" auto/100%;height:100%;padding:8px;gap:8px}
+button{border:0;border-radius:50%;width:52px;height:52px;font-size:26px;background:#fff;box-shadow:0 4px 0 #0003;justify-self:center}
+#tools{grid-area:tools;display:flex;justify-content:space-around}
+#sheet{grid-area:sheet;background:#fff;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;min-width:0;padding:6px}
+h1{font-size:26px}
+#wrap{position:relative;width:min(96vw,62vh);aspect-ratio:1}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#lines{touch-action:none}
+#pal{grid-area:pal;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+#pal .on{outline:6px solid #ffd32a;transform:scale(1.15)}
+@media(orientation:landscape){main{grid-template:"pal sheet tools" 100%/128px 1fr 64px}#tools{flex-direction:column;align-items:center}
+#pal{grid-template-columns:1fr 1fr;align-content:space-around}#pal button{width:min(52px,14vh);height:min(52px,14vh)}#wrap{width:min(66vw,80vh)}}
+#cheer{position:fixed;inset:0;display:none;place-content:center;font-size:110px;pointer-events:none}
+</style></head><body>
+<main><div id="tools"><button id="prev" aria-label="Back">⬅️</button><button id="undo" aria-label="Undo">↩️</button><button id="re" aria-label="Clean">🗑️</button><button id="done" aria-label="Done">⭐</button><button id="next" aria-label="Next">➡️</button></div>
+<div id="sheet"><h1 id="t"></h1><div id="wrap"><canvas id="paint" width="600" height="600"></canvas><canvas id="lines" width="600" height="600"></canvas></div></div><div id="pal"></div></main>
+<div id="cheer">👏🎉</div>
+<script>
+const $=id=>document.getElementById(id);
+const C=[['Red','#f0232f'],['Orange','#ff8a1b'],['Yellow','#ffe01a'],['Green','#22b14c'],['Blue','#35c5f0'],['Purple','#8e44d6'],['Pink','#ff7ac4'],['Brown','#9a623c'],['Rainbow','rainbow'],['Eraser','erase']];
+const P=d=>new Path2D(d),c=(x,y,r)=>P(`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`),r=(x,y,w,h)=>P(`M${x} ${y}h${w}v${h}h${-w}Z`);
+const PICS=[
+['C for Car',[P('M10 140C8 110 30 105 50 102C62 60 85 45 120 48C155 50 165 75 170 100C195 105 195 125 190 150L20 155Z'),P('M66 98C74 68 90 60 108 60V98Z'),P('M116 60C142 60 153 75 158 98H116Z'),c(55,152,25),c(55,152,11),c(150,152,25),c(150,152,11),c(30,122,10),P('M75 130h55q10 8 0 16H75q-10-8 0-16Z'),c(28,30,18)]],
+['A for Apple',[P('M100 60C60 30 25 65 35 115C45 165 75 185 100 170C125 185 155 165 165 115C175 65 140 30 100 60Z'),r(94,25,12,34),P('M108 40Q135 10 165 28Q140 55 108 40Z')]],
+['F for Fish',[P('M140 100L185 60V140Z'),P('M75 63Q100 25 125 66Z'),P('M25 100Q85 30 150 100Q85 170 25 100Z'),c(58,90,7)]],
+['H for House',[r(45,90,110,90),P('M30 95L100 30L170 95Z'),r(85,130,30,50),r(56,108,24,24),r(120,108,24,24)]],
+['F for Flower',[r(95,110,10,80),P('M95 160Q55 130 45 165Q75 185 95 160Z'),P('M105 150Q145 120 160 152Q130 178 105 150Z'),c(100,40,28),c(137,67,28),c(123,110,28),c(77,110,28),c(63,67,28),c(100,78,24)]],
+['B for Balloons',[c(60,80,34),c(140,75,34),c(100,48,36)],'M60 114L100 190L140 109M100 84V190'],
+['T for Tree',[r(86,120,28,70),c(62,100,38),c(138,100,38),c(100,62,48),c(75,95,9),c(125,80,9),c(105,112,9)]]];
+const pg=$('paint').getContext('2d'),lg=$('lines').getContext('2d');
+const make=()=>{const v=document.createElement('canvas');v.width=v.height=600;const g=v.getContext('2d');g.setTransform(3,0,0,3,0,0);return g};
+const tmp=make();let n=0,col=C[0],ac,timer,hist=[],mask=null,last=null,hue=0;
+function say(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-IN';u.rate=.75;u.pitch=1.3;speechSynthesis.speak(u)}catch(e){}}
+function tone(f,d=0){try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+d;o.frequency.value=f;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)}catch(e){}}
+function claps(){try{for(let k=0;k<10;k++){const b=ac.createBuffer(1,ac.sampleRate*.07,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(d.length/5));const s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(ac.currentTime+k*.16)}}catch(e){}}
+function load(){clearTimeout(timer);$('cheer').style.display='none';const[name,shapes,extra]=PICS[n];$('t').textContent=name;hist=[];last=null;
+ pg.clearRect(0,0,600,600);lg.setTransform(3,0,0,3,0,0);lg.clearRect(0,0,200,200);lg.lineWidth=3;lg.lineJoin='round';lg.strokeStyle='#111';
+ if(extra)lg.stroke(P(extra));
+ shapes.forEach(s=>{lg.globalCompositeOperation='destination-out';lg.fill(s);lg.globalCompositeOperation='source-over';lg.stroke(s)});say(name)}
+const point=e=>{const b=$('lines').getBoundingClientRect();return[(e.clientX-b.left)/b.width*200,(e.clientY-b.top)/b.height*200]};
+/* mask = the touched part, minus any part drawn on top of it */
+function region([x,y]){const shapes=PICS[n][1];const hit=s=>lg.isPointInPath(s,x*3,y*3);let i=shapes.length-1;while(i>=0&&!hit(shapes[i]))i--;
+ const m=make();if(i<0){m.fillRect(0,0,200,200);m.globalCompositeOperation='destination-out';shapes.forEach(s=>m.fill(s))}
+ else{m.fill(shapes[i]);m.globalCompositeOperation='destination-out';shapes.slice(i+1).forEach(s=>m.fill(s))}return m.canvas}
+function brush(a,b){tmp.clearRect(0,0,200,200);tmp.globalCompositeOperation='source-over';tmp.lineWidth=18;tmp.lineCap='round';
+ tmp.strokeStyle=col[1]==='rainbow'?`hsl(${hue+=12},90%,55%)`:col[1]==='erase'?'#000':col[1];
+ tmp.beginPath();tmp.moveTo(...a);tmp.lineTo(b[0]+.01,b[1]);tmp.stroke();
+ tmp.globalCompositeOperation='destination-in';tmp.drawImage(mask,0,0,200,200);
+ pg.globalCompositeOperation=col[1]==='erase'?'destination-out':'source-over';pg.drawImage(tmp.canvas,0,0)}
+const L=$('lines');
+L.onpointerdown=e=>{if(last)return;L.setPointerCapture(e.pointerId);hist.push(pg.getImageData(0,0,600,600));if(hist.length>8)hist.shift();last=point(e);mask=region(last);brush(last,last);tone(500)};
+L.onpointermove=e=>{if(!last)return;const p=point(e);brush(last,p);last=p};
+L.onpointerup=L.onpointercancel=()=>last=null;
+C.forEach(k=>{const b=document.createElement('button');b.setAttribute('aria-label',k[0]);
+ b.style.background=k[1]==='rainbow'?'conic-gradient(red,orange,yellow,green,blue,purple,red)':k[1]==='erase'?'#fff':k[1];if(k[1]==='erase')b.textContent='🧽';
+ b.onclick=()=>{col=k;document.querySelectorAll('#pal button').forEach(x=>x.className='');b.className='on';tone(400);say(k[0])};$('pal').append(b)});
+$('pal').firstChild.className='on';
+$('undo').onclick=()=>{const h=hist.pop();if(h)pg.putImageData(h,0,0)};
+$('done').onclick=()=>{clearTimeout(timer);$('cheer').style.display='grid';tone(523);tone(659,.12);tone(784,.24);claps();say(`Beautiful! ${PICS[n][0]}`);timer=setTimeout(()=>$('cheer').style.display='none',2600)};
+const go=d=>{n=(n+d+PICS.length)%PICS.length;load()};
+$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);$('re').onclick=load;
+load();
+</script></body></html>
